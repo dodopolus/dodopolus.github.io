@@ -61,6 +61,8 @@ function Write-Page($file, $title, $body) {
     Assert-WebUrl $_.url
     "<a href=`"$(Format-Html $_.url)`">$(Format-Html $_.label)</a>"
   }) -join "`n"
+  # Links to other websites open in a new window; the site's own pages do not.
+  $body, $links = @($body, $links) | ForEach-Object { $_ -replace '<a href="(?=https?://)', '<a target="_blank" rel="noopener" href="' }
   Write-Text $file @"
 <!DOCTYPE html>
 <html lang="$(Format-Html $site.language)">
