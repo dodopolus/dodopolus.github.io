@@ -1,0 +1,28 @@
+{
+  "name": "Dominic Hofstetter",
+  "description": "Dominic Hofstetter works on climate change and other environmental issues, mostly at the nexus of innovation, finance, and politics.",
+  "url": "https://www.dominichofstetter.com",
+  "repository": "dodopolus/dodopolus.github.io",
+  "language": "en",
+  "links": [
+    { "label": "LinkedIn", "url": "https://www.linkedin.com/in/dominic-hofstetter/" },
+    { "label": "Medium", "url": "https://dhofstetter.medium.com/" },
+    { "label": "Substack", "url": "https://www.klimafinanzen.ch/" }
+  ],
+  "sections": [
+    {
+      "id": "finance",
+      "title": "About sustainable finance and systemic investing",
+      "groups": [
+        { "id": "finance-reports", "title": "Reports & Working Papers" },
+        { "id": "finance-essays", "title": "Essays & Articles" }
+      ]
+    },
+    { "id": "society", "title": "About climate change and other societal issues" },
+    { "id": "other", "title": "Other" }
+  ],
+  "feeds": [
+    { "source": "Medium", "url": "https://dhofstetter.medium.com/feed", "section": "finance-essays" },
+    { "source": "Klimafinanzen", "url": "https://www.klimafinanzen.ch/feed", "section": "society", "lang": "de" }
+  ]
+}

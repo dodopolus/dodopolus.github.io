@@ -1,0 +1,67 @@
+name: Update and publish
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 5 * * *" # daily, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+  actions: write
+
+concurrency:
+  group: publish
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Look for new writing
+        id: update
+        shell: pwsh
+        run: ./update.ps1
+
+      - name: Save new writing
+        run: |
+          if ! git diff --quiet -- writing.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Add new writing" -- writing.json
+            git push
+          fi
+
+      - name: Build
+        shell: pwsh
+        run: ./build.ps1
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: public
+
+      - id: deploy
+        uses: actions/deploy-pages@v5
+
+      # GitHub pauses schedules in public repositories after 60 quiet days.
+      - name: Keep the daily schedule active
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow enable publish.yml --repo "$GITHUB_REPOSITORY"
+
+      # The site is already published by now; failing here makes GitHub email the owner.
+      - name: Report unreadable feeds
+        if: steps.update.outputs.failed != ''
+        env:
+          FAILED: ${{ steps.update.outputs.failed }}
+        run: |
+          echo "Could not read: $FAILED"
+          exit 1

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<title>Manage writing</title>
+<style>
+%%STYLE%%
+[hidden] { display: none !important; }
+button, input, select { font: inherit; color: inherit; }
+button { background: transparent; border: 1px solid var(--rule); border-radius: 4px; padding: .3rem .8rem; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input, select { width: 100%; background: var(--bg); border: 1px solid var(--muted); border-radius: 4px; padding: .45rem .6rem; }
+label { display: block; margin-bottom: 1rem; }
+label > span { display: block; font-weight: 600; margin-bottom: .2rem; }
+label > small { display: block; color: var(--muted); margin-top: .2rem; }
+form.gate { max-width: 28rem; }
+.bar { position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--rule); padding: .75rem 0; display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.status { flex: 1 1 12rem; color: var(--muted); font-size: .95rem; }
+.error { color: #b3261e; }
+@media (prefers-color-scheme: dark) { .error { color: #ff9d94; } }
+.items { list-style: none; margin: 0; padding: 0; min-height: 2.5rem; border-bottom: 1px solid var(--rule); }
+.items li { display: grid; grid-template-columns: 1.5rem 1fr; gap: .4rem .5rem; padding: .7rem 0; border-top: 1px solid var(--rule); }
+.items li.dragging { opacity: .4; }
+.items li.before { box-shadow: 0 -2px 0 var(--accent); }
+.items.end { box-shadow: 0 2px 0 var(--accent); }
+.items .empty { display: block; color: var(--muted); }
+.grip { cursor: grab; color: var(--muted); user-select: none; text-align: center; }
+.info { overflow-wrap: anywhere; }
+.info small { display: block; color: var(--muted); }
+.actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: .4rem; }
+.actions button, .actions select { width: auto; padding: .15rem .6rem; font-size: .9rem; border-color: var(--rule); }
+.actions select { width: 13rem; max-width: 100%; }
+dialog { width: min(34rem, calc(100vw - 2rem)); background: var(--bg); color: var(--text); border: 1px solid var(--rule); border-radius: 6px; padding: 1.5rem; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h2 { margin-top: 0; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: .6rem; }
+@media (max-width: 30rem) { .pair { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+<a class="name" href="index.html" id="siteName"></a>
+<nav><a href="writing.html">View Writing page</a></nav>
+</header>
+<main>
+<h1>Manage writing</h1>
+<noscript><p>This page needs JavaScript.</p></noscript>
+
+<section id="notReady" hidden>
+<p>The site isn’t connected to GitHub yet, so nothing can be published from here. You can try everything out in practice mode. Your changes disappear when you close the page.</p>
+<button class="primary" id="practice" type="button">Start practice mode</button>
+</section>
+
+<form id="setup" class="gate" hidden>
+<p>Set up this device once. After that, you only need your password.</p>
+<p>Create an access key on <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub’s token page</a>. Under “Only select repositories”, choose <strong id="repoName"></strong>. Under “Permissions”, set “Contents” to “Read and write”.</p>
+<label><span>GitHub access key</span><input id="token" type="password" autocomplete="off" spellcheck="false" required></label>
+<label><span>Choose a password</span><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required><small>At least 12 characters. It can’t be recovered, but you can always set up again with a new key.</small></label>
+<label><span>Repeat the password</span><input id="repeatPassword" type="password" autocomplete="new-password" required></label>
+<button class="primary">Save and open</button>
+</form>
+
+<form id="unlock" class="gate" hidden>
+<label><span>Password</span><input id="password" type="password" autocomplete="current-password" required></label>
+<div class="buttons"><button class="primary">Open</button><button type="button" id="reset">Forgot password</button></div>
+</form>
+
+<p id="gateStatus" class="status" role="status"></p>
+
+<div id="editor" hidden>
+<div class="bar">
+<button type="button" id="add">Add article</button>
+<button type="button" id="publish" class="primary" disabled>Publish changes</button>
+<button type="button" id="discard" disabled>Discard changes</button>
+<button type="button" id="lock">Lock</button>
+<span id="status" class="status" role="status"></span>
+</div>
+<div id="lists"></div>
+</div>
+
+<dialog id="dialog" aria-labelledby="dialogTitle">
+<form id="article">
+<h2 id="dialogTitle"></h2>
+<label><span>Link</span><input id="fUrl" type="url" required placeholder="https://"></label>
+<label><span>Title</span><input id="fTitle" required></label>
+<div class="pair">
+<label><span>Date published</span><input id="fDate" type="date" required><small>The site shows month and year.</small></label>
+<label><span>Published in</span><input id="fSource" list="sources" required placeholder="Medium"></label>
+</div>
+<datalist id="sources"></datalist>
+<label><span>Section</span><select id="fSection"></select></label>
+<label><span>Language</span><select id="fLang"><option value="">English</option><option value="de">German</option><option value="fr">French</option></select></label>
+<p id="dialogError" class="error" role="alert"></p>
+<div class="buttons"><button class="primary" id="dialogSave"></button><button type="button" id="dialogCancel">Cancel</button></div>
+</form>
+</dialog>
+</main>
+</div>
+
+<script type="application/json" id="config">%%CONFIG%%</script>
+<script>
+'use strict';
+const config = JSON.parse(document.getElementById('config').textContent);
+const $ = id => document.getElementById(id);
+const VAULT = 'manage-writing-key';
+const ITERATIONS = 600000;
+const groups = config.sections.flatMap(s => s.groups
+  ? s.groups.map(g => ({ id: g.id, title: g.title, parent: s.title }))
+  : [{ id: s.id, title: s.title }]);
+
+let token = null;      // Kept in memory only, and only while the page is unlocked.
+let practice = false;
+let base = null;       // { sha, text }: the last version known to be on the site.
+let posts = [];
+let editing = null;
+let dragged = null;
+let busy = false;
+const fresh = new Set(); // Articles added here that have never been published.
+
+// ---- Password: encrypts the GitHub key, which is stored on this device only ----
+const toB64 = bytes => { let s = ''; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b); return btoa(s); };
+const fromB64 = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+async function deriveKey(password, salt, iterations) {
+  const raw = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, raw, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function lockAway(secret, password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(password, salt, ITERATIONS), new TextEncoder().encode(secret));
+  localStorage.setItem(VAULT, JSON.stringify({ salt: toB64(salt), iv: toB64(iv), data: toB64(data), iterations: ITERATIONS }));
+}
+async function unlockWith(password) {
+  const v = JSON.parse(localStorage.getItem(VAULT));
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(v.iv) }, await deriveKey(password, fromB64(v.salt), v.iterations), fromB64(v.data));
+  return new TextDecoder().decode(plain);
+}
+
+// ---- GitHub ----
+async function github(method, body) {
+  let response;
+  try {
+    response = await fetch(`https://api.github.com/repos/${config.repository}/contents/writing.json`, {
+      method, cache: 'no-store', body: body && JSON.stringify(body),
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}` }
+    });
+  } catch { throw new Error('GitHub can’t be reached. Check your internet connection and try again.'); }
+  if (response.ok) return response.json();
+  if (response.status === 401) throw new Error('GitHub no longer accepts the access key. It may have expired. Lock the page, choose “Forgot password” and set up again with a new key.');
+  if (response.status === 403 || response.status === 404) throw new Error('The access key can’t change this site. Check that it covers the right repository and that “Contents” is set to “Read and write”.');
+  if (response.status === 409 || response.status === 422) throw new Error('The site changed while you were publishing. Try again.');
+  throw new Error(`GitHub reported a problem (${response.status}). Try again in a few minutes.`);
+}
+async function download() {
+  const file = await github('GET');
+  const list = JSON.parse(new TextDecoder().decode(fromB64(file.content.replace(/\s/g, ''))));
+  return { sha: file.sha, list, text: serialize(list) };
+}
+
+// ---- Articles. The order in the file is the order on the site ----
+const serialize = list => list.length ? '[\n' + list.map(p => '  ' + JSON.stringify(p)).join(',\n') + '\n]\n' : '[]\n';
+function cleanUrl(text) {
+  const url = new URL(text.trim());
+  if (!/^https?:$/.test(url.protocol)) throw new Error();
+  for (const name of [...url.searchParams.keys()]) if (/^(utm_.*|source)$/.test(name)) url.searchParams.delete(name);
+  url.hash = '';
+  return url.href;
+}
+function urlKey(text) {
+  const medium = text.match(/^https?:\/\/(?:[^/]+\.)?medium\.com\/.*-([0-9a-f]{8,12})\/?(?:\?|$)/);
+  if (medium) return 'medium:' + medium[1];
+  return cleanUrl(text).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').toLowerCase();
+}
+const sectionOf = post => groups.some(g => g.id === post.section) ? post.section : 'other';
+const visible = id => posts.filter(p => !p.hidden && sectionOf(p) === id);
+function insertByDate(list, post) {
+  const older = list.findIndex(p => !p.hidden && p.section === post.section && p.date < post.date);
+  if (older >= 0) return void list.splice(older, 0, post);
+  const last = list.findLastIndex(p => p.section === post.section);
+  list.splice(last < 0 ? list.length : last + 1, 0, post);
+}
+function placeBefore(post, next, section) {
+  if (post === next) return;
+  posts.splice(posts.indexOf(post), 1);
+  post.section = section;
+  if (next) posts.splice(posts.indexOf(next), 0, post);
+  else {
+    const last = visible(section).at(-1);
+    posts.splice(last ? posts.indexOf(last) + 1 : posts.length, 0, post);
+  }
+}
+
+// ---- Screen ----
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function say(text, isError) {
+  $('status').textContent = text;
+  $('status').classList.toggle('error', Boolean(isError));
+}
+function gateSay(text, isError) {
+  $('gateStatus').textContent = text;
+  $('gateStatus').classList.toggle('error', Boolean(isError));
+}
+const changed = () => base !== null && serialize(posts) !== base.text;
+function monthOf(date) {
+  return new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+function sectionOptions(selected, short) {
+  return groups.map(g => el('option', { value: g.id, textContent: g.parent && !short ? `${g.parent}: ${g.title}` : g.title, selected: g.id === selected }));
+}
+function refresh(message) {
+  render();
+  $('publish').disabled = practice || busy || !changed();
+  $('discard').disabled = busy || !changed();
+  say(message || (practice ? 'Practice mode: nothing is saved.' : changed() ? 'You have unpublished changes.' : 'Everything is published.'));
+}
+function row(post, list) {
+  const at = list.indexOf(post);
+  const move = (step, label) => el('button', {
+    type: 'button', textContent: step < 0 ? '↑' : '↓', disabled: step < 0 ? at === 0 : at === list.length - 1,
+    title: label, ariaLabel: `${label}: ${post.title}`,
+    onclick: () => {
+      placeBefore(post, step < 0 ? list[at - 1] : list[at + 2], sectionOf(post));
+      refresh();
+      const buttons = document.querySelector(`[data-index="${posts.indexOf(post)}"] .actions`).querySelectorAll('button');
+      const wanted = buttons[step < 0 ? 0 : 1];
+      (wanted.disabled ? buttons[step < 0 ? 1 : 0] : wanted).focus();
+    }
+  });
+  const grip = el('span', { className: 'grip', textContent: '⠿', title: 'Drag to move', ariaHidden: 'true' });
+  const chooser = el('select', { ariaLabel: `Section for ${post.title}`, onchange: event => {
+    posts.splice(posts.indexOf(post), 1);
+    post.section = event.target.value;
+    insertByDate(posts, post);
+    refresh(`Moved “${post.title}”.` + (practice ? '' : ' Not published yet.'));
+  } }, ...sectionOptions(sectionOf(post), true));
+  const item = el('li', { draggable: true },
+    grip,
+    el('div', { className: 'info' }, post.title, el('small', { textContent: `${post.source}, ${monthOf(post.date)}` })),
+    el('div', { className: 'actions' }, move(-1, 'Move up'), move(1, 'Move down'), chooser,
+      el('button', { type: 'button', textContent: 'Edit', ariaLabel: `Edit ${post.title}`, onclick: () => openDialog(post) }),
+      el('button', { type: 'button', textContent: 'Delete', ariaLabel: `Delete ${post.title}`, onclick: () => {
+        // Published pieces are marked, not erased: a feed would add an erased one again.
+        if (fresh.has(post)) posts.splice(posts.indexOf(post), 1);
+        else post.hidden = true;
+        refresh(`Deleted “${post.title}”.` + (practice ? '' : ' Not published yet.'));
+      } })));
+  item.dataset.index = posts.indexOf(post);
+  item.ondragstart = event => { dragged = post; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', post.title); item.classList.add('dragging'); };
+  item.ondragend = () => { dragged = null; clearMarks(); item.classList.remove('dragging'); };
+  return item;
+}
+function clearMarks() { document.querySelectorAll('.before, .end').forEach(n => n.classList.remove('before', 'end')); }
+function dropTarget(list, y) {
+  return [...list.querySelectorAll('li[data-index]')].find(li => { const r = li.getBoundingClientRect(); return y < r.top + r.height / 2; });
+}
+function render() {
+  const out = $('lists');
+  out.replaceChildren();
+  for (const section of config.sections) {
+    out.append(el('h2', { textContent: section.title }));
+    for (const group of section.groups || [section]) {
+      if (section.groups) out.append(el('h3', { textContent: group.title }));
+      const list = visible(group.id);
+      const items = el('ol', { className: 'items' }, ...list.map(p => row(p, list)));
+      if (!list.length) items.append(el('li', { className: 'empty', textContent: 'No articles here. Drag one in, or add one.' }));
+      items.ondragover = event => {
+        if (!dragged) return;
+        event.preventDefault();
+        clearMarks();
+        const next = dropTarget(items, event.clientY);
+        if (next) next.classList.add('before'); else items.classList.add('end');
+      };
+      items.ondrop = event => {
+        if (!dragged) return;
+        event.preventDefault();
+        const next = dropTarget(items, event.clientY);
+        placeBefore(dragged, next ? posts[next.dataset.index] : null, group.id);
+        dragged = null;
+        refresh();
+      };
+      out.append(items);
+    }
+  }
+  const gone = posts.filter(p => p.hidden);
+  if (gone.length) {
+    out.append(el('h2', { textContent: 'Deleted' }), el('p', { textContent: 'These don’t appear on the site.' }),
+      el('ol', { className: 'items' }, ...gone.map(p => el('li', {}, el('span'), el('div', { className: 'info' }, p.title),
+        el('div', { className: 'actions' }, el('button', { type: 'button', textContent: 'Restore', ariaLabel: `Restore ${p.title}`, onclick: () => { delete p.hidden; refresh(); } }))))));
+  }
+}
+
+function openDialog(post) {
+  editing = post;
+  $('dialogTitle').textContent = post ? 'Edit article' : 'Add article';
+  $('dialogSave').textContent = post ? 'Save' : 'Add';
+  $('dialogError').textContent = '';
+  $('fUrl').value = post ? post.url : '';
+  $('fTitle').value = post ? post.title : '';
+  $('fDate').value = post ? post.date : '';
+  $('fSource').value = post ? post.source : '';
+  $('fLang').value = post && post.lang || '';
+  $('fSection').replaceChildren(...sectionOptions(post ? sectionOf(post) : groups[0].id));
+  $('sources').replaceChildren(...[...new Set(posts.map(p => p.source))].map(value => el('option', { value })));
+  $('dialog').showModal();
+}
+$('article').onsubmit = event => {
+  event.preventDefault();
+  const title = $('fTitle').value.trim(), source = $('fSource').value.trim();
+  let url;
+  try { url = cleanUrl($('fUrl').value); } catch { $('dialogError').textContent = 'Enter a full web address that starts with https://'; return; }
+  if (!title || !source) { $('dialogError').textContent = 'Fill in the title and where it was published.'; return; }
+  const twin = posts.find(p => p !== editing && urlKey(p.url) === urlKey(url));
+  if (twin) { $('dialogError').textContent = twin.hidden ? `This link is already under Deleted, as “${twin.title}”. Restore it there.` : `This link is already on the site, as “${twin.title}”.`; return; }
+  const post = editing || {};
+  if (!editing) fresh.add(post);
+  const place = !editing || sectionOf(post) !== $('fSection').value || post.date !== $('fDate').value;
+  Object.assign(post, { title, url, date: $('fDate').value, source, section: $('fSection').value });
+  if ($('fLang').value) post.lang = $('fLang').value; else delete post.lang;
+  if (place) {
+    if (editing) posts.splice(posts.indexOf(post), 1);
+    insertByDate(posts, post);
+  }
+  $('dialog').close();
+  refresh(`${editing ? 'Updated' : 'Added'} “${title}”.` + (practice ? '' : ' Not published yet.'));
+};
+$('dialogCancel').onclick = () => $('dialog').close();
+$('add').onclick = () => openDialog(null);
+
+$('publish').onclick = async () => {
+  busy = true;
+  refresh('Publishing…');
+  $('lists').inert = $('add').disabled = $('lock').disabled = true;
+  let message, failed = false;
+  try {
+    const live = await download();
+    if (live.sha !== base.sha) {
+      // The daily update may have added posts since this page was opened. Keep them.
+      const known = new Set(JSON.parse(base.text).map(p => p.url));
+      if (serialize(live.list.filter(p => known.has(p.url))) !== base.text) throw new Error('The articles were also changed somewhere else, so nothing was published. Note your changes, discard them to load the latest version, and make them again.');
+      const mine = new Set(posts.map(p => urlKey(p.url)));
+      for (const p of live.list) if (!known.has(p.url) && !mine.has(urlKey(p.url))) insertByDate(posts, p);
+    }
+    const text = serialize(posts);
+    const saved = await github('PUT', { message: 'Update writing', content: toB64(new TextEncoder().encode(text)), sha: live.sha });
+    base = { sha: saved.content.sha, text };
+    fresh.clear();
+    message = 'Published. The site updates in a few minutes.';
+  } catch (error) { message = error.message; failed = true; }
+  busy = false;
+  $('lists').inert = $('add').disabled = $('lock').disabled = false;
+  refresh(message);
+  if (failed) say(message, true);
+};
+$('discard').onclick = async () => {
+  if (!confirm('Discard all changes since you last published?')) return;
+  if (practice) { posts = JSON.parse(base.text); return refresh(); }
+  try { await load(); } catch (error) { say(error.message, true); }
+};
+$('lock').onclick = () => {
+  if (changed() && !confirm('You have changes that will be lost. Lock anyway?')) return;
+  token = null; base = null; posts = []; practice = false;
+  $('lists').replaceChildren();
+  $('editor').hidden = true;
+  start();
+};
+window.addEventListener('beforeunload', event => { if (!practice && changed()) event.preventDefault(); });
+
+async function load() {
+  const live = await download();
+  base = { sha: live.sha, text: live.text };
+  posts = live.list;
+  openEditor();
+}
+function openEditor() {
+  for (const id of ['notReady', 'setup', 'unlock']) $(id).hidden = true;
+  gateSay('');
+  $('editor').hidden = false;
+  refresh();
+}
+function gateBusy(form, on) { form.querySelectorAll('button, input').forEach(n => { n.disabled = on; }); }
+
+$('setup').onsubmit = async event => {
+  event.preventDefault();
+  const password = $('newPassword').value;
+  if (password !== $('repeatPassword').value) return gateSay('The two passwords don’t match.', true);
+  gateBusy($('setup'), true);
+  gateSay('Checking the key…');
+  try {
+    token = $('token').value.trim();
+    await load();
+    await lockAway(token, password);
+    $('setup').reset();
+  } catch (error) { token = null; base = null; posts = []; $('editor').hidden = true; $('setup').hidden = false; gateSay(error.message, true); }
+  gateBusy($('setup'), false);
+};
+$('unlock').onsubmit = async event => {
+  event.preventDefault();
+  gateBusy($('unlock'), true);
+  gateSay('Opening…');
+  try {
+    try { token = await unlockWith($('password').value); } catch { throw new Error('That password isn’t right.'); }
+    await load();
+  } catch (error) { token = null; gateSay(error.message, true); }
+  $('unlock').reset();
+  gateBusy($('unlock'), false);
+  if (!token) $('password').focus();
+};
+$('reset').onclick = () => {
+  if (!confirm('Remove the saved access key from this device? You’ll need a new key from GitHub to set up again. Your site isn’t affected.')) return;
+  localStorage.removeItem(VAULT);
+  start();
+};
+$('practice').onclick = () => {
+  practice = true;
+  base = { sha: null, text: serialize(config.practice) };
+  posts = JSON.parse(base.text);
+  openEditor();
+};
+function start() {
+  gateSay('');
+  $('siteName').textContent = config.name;
+  $('repoName').textContent = config.repository;
+  const saved = config.repository && localStorage.getItem(VAULT);
+  $('notReady').hidden = Boolean(config.repository);
+  $('setup').hidden = !config.repository || Boolean(saved);
+  $('unlock').hidden = !saved;
+}
+start();
+</script>
+</body>
+</html>
