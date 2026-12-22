@@ -127,7 +127,11 @@ Copy-Item (Join-Path $root 'style.css') $out -Force
 Copy-Item (Join-Path $root 'content/photo.jpg') $out -Force
 # The management page. Its address and articles are only built in while there is no repository to load them from.
 $config = [ordered]@{ name = $site.name; repository = [string]$site.repository; sections = $site.sections }
-if (-not $site.repository) { $config.practice = @($parsed | Where-Object { $_ }) }
+if (-not $site.repository) {
+  $config.practice = @($parsed | Where-Object { $_ })
+  $config.practicePages = [ordered]@{}
+  foreach ($name in 'content/home.html', 'content/work.html', 'content/politics.html') { $config.practicePages[$name] = (Read-Text $name).Replace("`r", '') }
+}
 $json = (ConvertTo-Json -InputObject $config -Depth 6 -Compress).Replace('<', '\u003c')
 Write-Text 'admin.html' (Read-Text 'admin.html').Replace('%%STYLE%%', (Read-Text 'style.css')).Replace('%%CONFIG%%', $json)
 Write-Output "Built 4 pages with $($posts.Count) pieces of writing"

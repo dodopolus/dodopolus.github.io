@@ -6,7 +6,7 @@ A static site: a home page with a bio, plus Work, Writing and Politics. Writing 
 - `content/`: the text of the home, Work and Politics pages, and the photo.
 - `writing.json`: every piece of writing.
 - `style.css`: the design.
-- `admin.html`: the password-protected page for managing `writing.json` (see below).
+- `admin.html`: the password-protected page for managing `writing.json` and the texts in `content/` (see below).
 - `update.ps1`: adds new posts from the feeds to `writing.json`.
 - `build.ps1`: writes the finished pages to `public/`. Never edit `public/` by hand.
 - `.github/workflows/publish.yml`: runs both scripts daily and on every push, then publishes.
@@ -43,8 +43,16 @@ To hide a piece, set `"hidden": true`. Deleting it is not enough: a feed may add
 
 ## The management page
 
-`/admin.html` lets the owner add, edit, move, reorder, delete and restore pieces. It commits `writing.json` through
-GitHub's API, which starts the publish workflow. It needs `repository` in `site.json`, as `owner/name`; while that is
+`/admin.html` lets the owner add, edit, move, reorder, delete and restore pieces, and edit the text of the Home, Work
+and Politics pages. It commits `writing.json` and `content/*.html` through GitHub's API, which starts the publish
+workflow. The owner may have published changes there, so always `git pull` before editing anything.
+
+The page editor only knows `<p>`, `<h2>`, `<ul class="points">`, `<dl class="roles">` (each entry starts with a `<dt>`),
+`<a href>`, `<strong>`, `<em>` and `<br>`, one block per line with a blank line before each `<h2>`. It refuses to edit
+a page it can't save back exactly, so keep `content/` in that form. Links to other sites get their new-window setting
+from `build.ps1`, not in `content/`.
+
+It needs `repository` in `site.json`, as `owner/name`; while that is
 empty, the page only offers practice mode.
 
 GitHub enforces access: publishing needs the owner's fine-grained access key (this repository only, Contents: read and
